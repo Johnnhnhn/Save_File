@@ -240,12 +240,12 @@ function update(){
  if(msgT&&!--msgT)$('msg').textContent='';
  if(state=='cine'){const c=cine,[,line]=c.shots[c.i];const el=$('sub').querySelector('span');el&&(el.textContent=line.slice(0,c.t*.75|0));if(++c.t>c.dur)nextShot();return}
  if(state!='play')return;
- const c=CHAPTERS[CI];tick++;
+ const c=CHAPTERS[CI];tick++;P.ox=P.x;P.oy=P.y;vr.sx+=(vr.x-vr.sx)*.18;vr.sy+=(vr.y-vr.sy)*.18;
  P.a+=((K.ArrowRight?1:0)-(K.ArrowLeft?1:0))*.045;
  let st=(K.KeyD?1:0)-(K.KeyA?1:0)+(joy?joy.dx:0),fw=(K.KeyW||K.ArrowUp?1:0)-(K.KeyS||K.ArrowDown?1:0)-(joy?joy.dy:0);
- st+=vr.x;fw-=vr.y;
+ st+=vr.sx;fw-=vr.sy;
  const m=Math.hypot(st,fw);
- if(!P.hid&&m>.25){const k=2.3/Math.max(m,1),ha=gl.xr.isPresenting?headA:P.a,co=Math.cos(ha),q=Math.sin(ha);move(P,(co*fw-q*st)*k,(q*fw+co*st)*k);if(++P.step%22==0)noise(.09,.16,500+R()*300)}
+ if(!P.hid&&m>.12){const k=2.3/Math.max(m,1),ha=gl.xr.isPresenting?headA:P.a,co=Math.cos(ha),q=Math.sin(ha);move(P,(co*fw-q*st)*k,(q*fw+co*st)*k);if(++P.step%22==0)noise(.09,.16,500+R()*300)}
  if(tick%4==0&&path.length<900)path.push([P.x|0,P.y|0]);
  if(rec!==null){
   if(P.hid||dist(item)>1.8*T){rec=null;say("The memory stops. Start it again.")}
@@ -501,7 +501,7 @@ function render(){
  if(gl.xr.isPresenting){vrFrame(px,pz);gl.render(scene,cam)}else{gl.setRenderTarget(rt);gl.render(scene,cam);gl.setRenderTarget(null);gl.render(pScene,pCam)}
 }
 /* ---------- VR (Quest controllers) ---------- */
-const vr={x:0,y:0,sel:0,held:{},turned:false,nav:false,pad:[],buzz:0};
+const vr={sx:0,sy:0,dt:0,x:0,y:0,sel:0,held:{},turned:false,nav:false,pad:[],buzz:0};
 let head=null,headA=-Math.PI/2,headY=1.4,uiKey='';
 const uc=document.createElement('canvas');uc.width=1024;uc.height=768;const ug=uc.getContext('2d'),utex=new V.CanvasTexture(uc);utex.minFilter=V.LinearFilter;
 const uiPlane=new V.Mesh(new V.PlaneGeometry(1.2,.9),new V.MeshBasicMaterial({map:utex,transparent:true,depthTest:false,fog:false,toneMapped:false}));uiPlane.renderOrder=999;uiPlane.visible=false;scene.add(uiPlane);
@@ -531,7 +531,7 @@ function pollPads(){
   const o=g.axes.length>=4?2:0,ax=g.axes[o]||0,ay=g.axes[o+1]||0,h=src.handedness=='right'?'right':'left';
   if(menuOpen()){if(Math.abs(ay)>.6){if(!vr.nav){vr.nav=true;const n=$('box').querySelectorAll('button').length||1;vr.sel=(vr.sel+(ay>0?1:n-1))%n}}else if(vr.nav===true)vr.nav=false}
   else if(h=='left'){if(Math.hypot(ax,ay)>.15){vr.x=ax;vr.y=ay}}
-  else if(h=='right'){if(Math.abs(ax)>.7){if(!vr.turned&&P&&state=='play'){vr.turned=true;P.a+=Math.sign(ax)*Math.PI/6}}else vr.turned=false}
+  else if(h=='right'){if(Math.abs(ax)>.15&&P&&state=='play')P.a+=Math.sign(ax)*((Math.abs(ax)-.15)/.85)**1.5*2*vr.dt}
   [0,4,5].forEach(b=>{const id=h+b,down=!!(g.buttons[b]&&g.buttons[b].pressed);
    if(down&&!vr.held[id]){
     if(menuOpen()){if(b!=5){const l=$('box').querySelectorAll('button');l[Math.min(vr.sel,l.length-1)]?.click();vr.sel=0}}
@@ -543,6 +543,7 @@ function pollPads(){
 }
 function vrFrame(px,pz){
  if(!head)return;
+ if(P&&P.ox!==undefined&&!P.hid&&state=='play'){const k=Math.min(1,acc/16.66);px=(P.ox+(P.x-P.ox)*k)/T;pz=(P.oy+(P.y-P.oy)*k)/T}
  const q=new V.Quaternion().copy(head.orientation),f=new V.Vector3(0,0,-1).applyQuaternion(q);
  const cineOn=state=='cine';
  // cutscenes face the actor; otherwise stick turning rotates the rig
@@ -593,7 +594,7 @@ if(QUEST){const n=document.createElement('div');n.style.cssText='position:fixed;
  vrBtn.addEventListener('click',()=>n.remove());}
 let last=0,acc=0;
 function loop(n,frame){
- head=null;if(frame&&gl.xr.isPresenting){const p=frame.getViewerPose(gl.xr.getReferenceSpace());if(p)head=p.transform;pollPads()}else flatPads();
+ head=null;if(frame&&gl.xr.isPresenting){const p=frame.getViewerPose(gl.xr.getReferenceSpace());if(p)head=p.transform;vr.dt=Math.max(0,Math.min(n-last,50))/1000;pollPads()}else flatPads();
  showPads();
  acc+=Math.max(0,Math.min(n-last,100));last=n;while(acc>=16.66){update();acc-=16.66}render();
 }
