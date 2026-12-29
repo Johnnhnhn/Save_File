@@ -33,7 +33,7 @@ const rooms=[["Study",'#3a2a20'],["Nursery"],["Kitchen"],["Library"],["Parlor"],
 const CHAPTERS=[
  {name:"THE THRIFT STORE",size:[3,3],items:4,thing:"cassette",hunt:1.15},
  {name:"HOUSE RULES",size:[4,3],items:5,thing:"photograph",hunt:1.3},
- {name:"WHAT YOU LEFT",size:[4,4],items:6,thing:"baby tooth box",hunt:1.45},
+ {name:"WHAT YOU LEFT",size:[4,4],items:6,thing:"baby tooth jar",hunt:1.45},
  {name:"THE PLAYER",size:[5,4],items:7,thing:"controller part",hunt:1.55},
  {name:"LAST SAVE",size:[5,5],items:8,thing:"save shard",hunt:1.65}];
 const seeded=n=>{let z=n*7919+13;return()=>(z=(z*16807)%2147483647)/2147483647};
@@ -50,14 +50,27 @@ function genMap(ch){
   if(!(x==sx&&y==sy))for(const[a,b]of[[2,2],[5,2],[2,5],[5,5]])if(r()<.55){M[oy+b][ox+a]=2;if(r()<.5)M[oy+b][ox+a+(a==2?-0:1)]=2}
   if(r()<.6){const[a,b]=[[1,1],[7,1],[1,7],[7,7]][r()*4|0];M[oy+b][ox+a]=3}
  }
+ for(let y=0;y<CH;y++)for(let x=0;x<CW;x++){const ox=x*8,oy=y*8,start=x==sx&&y==sy,set=(a,b,v)=>M[oy+b][ox+a]=v;
+  for(let b=1;b<8;b++)for(let a=1;a<8;a++)if(M[oy+b][ox+a]==2)set(a,b,0);
+  if(!start){
+   if(ch==0){for(const b of[2,5])for(let a=2;a<=5;a++)set(a,b,2)}            // shop aisles
+   if(ch==1){const beds=[[1,2],[2,2],[6,5],[7,5],[5,1],[1,6]];for(const[a,b]of beds)if(r()<.8)set(a,b,2)}  // bedrooms
+   if(ch==2){for(const a of[2,6])for(const b of[2,4,6])set(a,b,2)}          // rows of cribs
+   if(ch==3){for(const a of[3,4])for(const b of[3,4])set(a,b,1);for(const[a,b]of[[1,2],[7,6],[2,7],[6,1]])set(a,b,2)} // screen towers
+   if(ch==4){for(let i=0;i<9;i++){const a=1+(r()*7|0),b=1+(r()*7|0);if(a!=3&&a!=4&&b!=3&&b!=4&&a%2==0&&b%2==0)set(a,b,2)}}
+  }
+  if(ch==1&&y==CH-2&&x<CW-1)for(let b=1;b<8;b++)set(8,b,0);                   // one long hallway
+  if(ch==2&&x%2==0&&x<CW-1&&y<CH-1)for(let b=1;b<8;b++)set(8,b,0);            // wide wards
+  if(ch==4){if(x<CW-1&&r()<.5)for(let b=1;b<8;b++)if(r()<.6)set(8,b,0);if(y<CH-1&&r()<.5)for(let a=1;a<8;a++)if(r()<.6)set(a,8,0)} // broken walls
+ }
  M[sy*8+1][sx*8+7]=3;
  exitT=[sx*8+4,H-1];M[H-1][sx*8+4]=4;
  spawn={x:(sx*8+4.5)*T,y:(sy*8+5.5)*T};
 }
 let S={v:3,chapter:0,deaths:0,routes:[],closets:[],notes:[]};
-try{const o=JSON.parse(localStorage.savefile||'{}');if(o.v==3)S=o;else S.deaths=o.deaths||0}catch(e){}
+try{const o=JSON.parse(localStorage.savefile||'{}');if(o.v==3)S=o;else S.deaths=o.deaths||0;if(S.map!=2){S.routes=[];S.closets=[];S.map=2}}catch(e){}
 const save=()=>{try{localStorage.savefile=JSON.stringify(S)}catch(e){}};
-const fresh=()=>{S={v:3,chapter:0,deaths:0,routes:[],closets:[],notes:[]};save()};
+const fresh=()=>{S={v:3,map:2,easy:S.easy,chapter:0,deaths:0,routes:[],closets:[],notes:[]};save()};
 
 /* ---------- audio ---------- */
 let A,out,nbuf,heartT=0,boxT=4,mute=false;
@@ -152,7 +165,7 @@ function start(){
  const c=CHAPTERS[CI];
  P={x:spawn.x,y:spawn.y,a:-Math.PI/2,hid:null,step:0};got=0;rec=null;path=[];tick=0;grudge=null;shown={};threat=0;
  item=farCell(spawn);const r=seeded(CI+40);note=freeCell(r()*CW|0,r()*CH|0);
- echoes=S.routes.filter(q=>q.c==CI).slice(-4).map((q,i)=>({r:q.p,x:spawn.x,y:spawn.y,on:false,delay:420+i*200,goal:null}));
+ echoes=(S.easy?[]:S.routes).filter(q=>q.c==CI).slice(-4).map((q,i)=>({r:q.p,x:spawn.x,y:spawn.y,on:false,delay:420+i*200,goal:null}));
  state='play';
  say(`CHAPTER ${CI+1}: ${c.name} — find ${c.items} ${c.thing}s. Follow the ticking.`,7);
 }
@@ -217,6 +230,7 @@ function menu(){
  btn(S.chapter||S.deaths?`▶ CONTINUE — Chapter ${S.chapter+1}: ${CHAPTERS[S.chapter].name}`:"▶ NEW GAME",begin);
  if(S.seenIntro)btn("Watch the opening scene",()=>{loadChapter(0);play('intro',menu)});
  if(S.chapter||S.deaths){let n=0;btn("Delete all saves",b=>{if(++n<3)b.textContent=["Please don't.","We can hear you. Press again."][n-1];else{fresh();menu()}})}
+ btn(S.easy?"Monster: OFF (easy mode)":"Monster: ON",()=>{S.easy=!S.easy;save();menu()});
  const p=document.createElement('p');p.className='dim';p.textContent="Move: WASD. Look: mouse (click to capture) or arrows. Touch: left moves, right looks. Use / next line: E or Space. M mutes. Progress saves each chapter.";$('box').append(p);
 }
 
@@ -267,7 +281,7 @@ function update(){
    if(Math.hypot(e.x-g.x,e.y-g.y)<4){if(g.c&&P.hid&&P.hid[0]==g.c[0]&&P.hid[1]==g.c[1])return die("It knew which closet. It learned that from you.",e);e.goal=null}}
   danger(e,"You met yourself in the dark.");if(state!='play')return;
  }
- if(!grudge&&(got>=1&&tick>900||tick>3600)){const q=farCell(P);grudge={x:q.x,y:q.y,w:null,hunt:false,lost:0,g:true};scream();shake=14;say("Heavy footsteps. Something tall is looking for you. Break its sight, or HIDE.",5)}
+ if(!S.easy&&!grudge&&(got>=1&&tick>900||tick>3600)){const q=farCell(P);grudge={x:q.x,y:q.y,w:null,hunt:false,lost:0,g:true};scream();shake=14;say(MONSTER[CI][0]+" Break its sight, or HIDE.",5)}
  if(grudge){
   const g=grudge,d=dist(g),spot=!P.hid&&d<7*T&&sees(g);
   if(spot){if(!g.hunt){tone(55,1.2,.35,'sawtooth',0,40);tone(1400,.6,.08,'sawtooth',0,900)}g.hunt=true;g.lost=240}
@@ -277,7 +291,7 @@ function update(){
    if(!g.w||Math.hypot(g.x-g.w.x,g.y-g.w.y)<6){const rx=P.x/T/8|0,ry=P.y/T/8|0,cl=(v,n)=>Math.max(0,Math.min(n-1,v+(R()*3|0)-1));g.w=freeCell(cl(rx,CW),cl(ry,CH))}
    chase(g,g.w.x,g.w.y,c.hunt*.7)}
   if(tick%(g.hunt?22:40)==0){const v=Math.max(0,1-d/(12*T));v&&(noise(.2,.5*v,180),tone(48,.2,.4*v,'sine',0,30))}
-  danger(g,"\"My turn,\" it said.");if(state!='play')return;
+  danger(g,MONSTER[CI][1]);if(state!='play')return;
  }
  if(--heartT<=0&&threat>0){tone(60,.18,.5*threat+.1,'sine',0,35);tone(55,.18,.35*threat+.05,'sine',.17,30);heartT=70-45*threat}
  if(--boxT<=0){boxT=1200+R()*900;R()<.5?creak():musicBox()}
@@ -329,15 +343,38 @@ function instances(mat,list,cast=true){
  list.forEach(([x,y,z,sx,sy,sz,ry=0,c=0xffffff],i)=>{dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.rotation.set(0,ry,0);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);m.setColorAt(i,new V.Color(c))});
  m.castShadow=cast;m.receiveShadow=true;m.frustumCulled=false;world.add(m);
 }
+const tiles=(n,a,b,gloss)=>(u,v)=>{const x=Math.floor(u*n),y=Math.floor(v*n),gap=(u*n)%1<.04||(v*n)%1<.04,c=(x+y)%2?a:b,k=.6+fbm(u,v,16)*.7;return gap?[c[0]*.3,c[1]*.3,c[2]*.3,0,1]:[c[0]*k,c[1]*k,c[2]*k,.6+fbm(u,v,48)*.1,gloss+fbm(u,v,4)*.3]};
+const bricks=(u,v)=>{const row=Math.floor(v*8),uu=u*4+(row%2)*.5,gap=(v*8)%1<.1||uu%1<.04,k=.55+vn(Math.floor(uu)*.99,row*.99,64)*.5+fbm(u,v,32)*.4;return gap?[120*k,112*k,100*k,0,1]:[150*k,72*k,52*k,.7+fbm(u,v,48)*.3,.9]};
+const floral=(u,v)=>{const dx=(u*5)%1-.5,dy=(v*5+(Math.floor(u*5)%2)*.5)%1-.5,d=Math.hypot(dx,dy),petal=d<.22+.07*Math.cos(Math.atan2(dy,dx)*5),k=.8+fbm(u,v,24)*.35;return petal?[(d<.07?230:190)*k,(d<.07?190:96)*k,90*k,.6,.8]:[214*k,178*k,112*k,.5,.85]};
+const peel=(u,v)=>{const a=fbm(u,v,5),bare=a>.56,edge=Math.abs(a-.56)<.015,k=.6+fbm(u,v,32)*.6;if(edge)return[60*k,58*k,50*k,1,1];return bare?[112*k,104*k,84*k,.1,1]:[118*k,168*k,160*k,.7,.55]};
+const LOOK=[
+ {wall:pbr(bricks,5),floor:pbr(tiles(4,[196,188,160],[52,70,66],.25),3),ceil:0x8a8a80,fog:0x07090a,sky:0x6a7a70,lamps:[0xd8f0d0,0xb8d8ff]},
+ {wall:pbr(floral,2),floor:pbr(planks(176,116,62,7),4),ceil:0xf0d8b0,fog:0x0e0804,sky:0x8a6440,lamps:[0xffb860,0xff9040]},
+ {wall:pbr(peel,5),floor:pbr(planks(92,100,90,5),5),ceil:0x8fb0b0,fog:0x040c0f,sky:0x3a6878,lamps:[0x70d0ff,0x90ffd8]},
+ {wall:pbr(tiles(6,[34,38,48],[24,28,38],.15),4,{metalness:.35}),floor:pbr(tiles(2,[40,44,56],[30,32,42],.1),3,{metalness:.4}),ceil:0x202430,fog:0x02030a,sky:0x28305a,lamps:[0x30e8ff,0x4060ff]},
+ {wall:pbr(wallpaper,3),floor:pbr(tiles(8,[92,40,96],[20,16,28],.2),3),ceil:0x9060a0,fog:0x0d0312,sky:0x702860,lamps:[0xff30b0,0x30ffe0,0xff3040]}];
+const glow=new V.MeshBasicMaterial();
 function build(ch){
+ const L=LOOK[ch],screens=[],toys=[],soft=[];
+ scene.fog.color.setHex(L.fog);scene.background.setHex(L.fog);hemi.color.setHex(L.sky);ceilM.color.setHex(L.ceil);
  for(const o of[...world.children]){world.remove(o);if(o.isInstancedMesh)o.dispose();else if(o.geometry!==lampGeo)o.geometry&&o.geometry.dispose()}
  lamps=[];seed=11+ch;
  const walls=[],trim=[],woodL=[],books=[],junk=[],closet=[],knobs=[];
  const roomAt=(x,y)=>((y/8|0)*CW+(x/8|0)+ch)%6;
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const t=M[y][x],cx=x+.5,cz=y+.5,rm=roomAt(Math.min(x,W-2),Math.min(y,H-2));
   if(t==1){walls.push([cx,HT/2,cz,1,HT,1,0,tint[rm]]);for(const h of[.05,HT-.05])trim.push([cx,h,cz,1.04,.1,1.04])}
-  if(t==2){if(rm==3){woodL.push([cx,.72,cz,.9,1.44,.5]);for(const side of[-1,1])for(let sh=0;sh<4;sh++){woodL.push([cx,.1+sh*.34,cz+side*.3,.92,.04,.14]);for(let bx=-.42;bx<.4;){const w=.04+rnd()*.05,hh=.18+rnd()*.11;if(rnd()>.12)books.push([cx+bx+w/2,.12+sh*.34+hh/2,cz+side*.3,w*.9,hh,.1,0,[0x8a2f3b,0x2f6a60,0xa08a40,0x4a467c,0x6b4a30][rnd()*5|0]]);bx+=w}}}
-   else{woodL.push([cx,.62,cz,.96,.08,.96]);for(const a of[-.4,.4])for(const b of[-.4,.4])woodL.push([cx+a,.3,cz+b,.09,.6,.09]);for(let i=0;i<3;i++){const s=.08+rnd()*.12;junk.push([cx+rnd()*.6-.3,.66+s/2,cz+rnd()*.6-.3,s,s*(.5+rnd()),s,rnd()*3,[0xddd2bb,0x6a7a86,0x8a5a4a][rnd()*3|0]])}}}
+  if(t==2){const pick=a=>a[rnd()*a.length|0],bright=[0xc8483c,0x3c78c0,0xe0b040,0x50a060];
+   if(ch==0){for(const a of[-.46,.46])for(const b of[-.3,.3])woodL.push([cx+a,.7,cz+b,.05,1.4,.05]);
+    for(let sh=0;sh<3;sh++){const h=.25+sh*.48;woodL.push([cx,h,cz,.96,.04,.66]);for(let k=-.3;k<.4;k+=.32){const w=.12+rnd()*.16,hh=.1+rnd()*.2;if(rnd()<.2){soft.push([cx+k,h+.14,cz,.26,.22,.22,0,0x55504a]);screens.push([cx+k,h+.14,cz+.115,.19,.15,.01,0,0x6a9a90])}else if(rnd()<.75)books.push([cx+k,h+hh/2+.02,cz+rnd()*.2-.1,w,hh,w,rnd(),pick([0x8a6a4a,0x6a7a86,0xa04a3a,0xb0a070])])}}}
+   else if(ch==1){woodL.push([cx,.18,cz,.98,.2,.8],[cx-.46,.5,cz,.08,.8,.82]);soft.push([cx,.36,cz,.9,.16,.74,0,pick([0x8aa0c8,0xc88a8a,0x9ac090])],[cx-.28,.47,cz,.24,.1,.5,0,0xf0ead8]);if(rnd()<.6)toys.push([cx+.2,.52,cz+rnd()*.3-.15,.15,.15,.15,rnd()*3,pick(bright)])}
+   else if(ch==2){woodL.push([cx,.3,cz,.86,.06,.6]);for(const b of[-.3,.3]){soft.push([cx,.82,cz+b,.9,.04,.04,0,0xc8d0c8]);for(let k=-.42;k<.45;k+=.12)soft.push([cx+k,.55,cz+b,.025,.52,.025,0,0xc8d0c8])}
+    for(const a of[-.44,.44])soft.push([cx+a,.45,cz,.04,.9,.62,0,0x9ab0a8]);soft.push([cx,.36,cz,.8,.08,.54,0,0x8a8468]);toys.push([cx+rnd()*.4-.2,.46,cz,.12,.12,.12,rnd()*3,pick(bright)])}
+   else if(ch==3){let h=0;for(let k=0;k<3;k++){const w=.72-k*.12,hh=.42-k*.06,ry=(rnd()-.5)*.5;soft.push([cx,h+hh/2,cz,w,hh,w*.8,ry,0x26282e]);for(const d of[1,-1])screens.push([cx+Math.sin(ry)*d*(w*.4+.004),h+hh/2,cz+Math.cos(ry)*d*(w*.4+.004),w*.8,hh*.74,.01,ry,pick([0x1c6a80,0x2a4ac0,0x80d0d8,0x101828])]);h+=hh}}
+   else{let h=.05;for(let k=0;k<4;k++){const q=.2+rnd()*.35,x0=cx+rnd()*.3-.15,z0=cz+rnd()*.3-.15;woodL.push([x0,h+q/2,z0,q,q,q,rnd()*3]);if(rnd()<.6)screens.push([x0,h+q+.03,z0,q,.025,q,rnd()*3,pick([0xff30b0,0x30ffe0])]);h+=q+rnd()*.14}}}
+  if(ch==0&&t==0&&rnd()<.04)junk.push([cx,.09,cz,.24,.18,.24,rnd()*3,0x9a7a50]);
+  if(ch==3&&t==1&&rnd()<.3){const n=N4.find(([a,b])=>M[y+b]?.[x+a]===0);if(n){const[a,b]=n;screens.push([cx+a*.51,.7+rnd()*.7,cz+b*.51,a?.02:.6,.36,b?.02:.6,0,[0x1c6a80,0x2a4ac0,0x80d0d8][rnd()*3|0]])}}
+  if(ch==4&&t==1&&rnd()<.25){const n=N4.find(([a,b])=>M[y+b]?.[x+a]===0);if(n){const[a,b]=n;screens.push([cx+a*.52,rnd()*1.6,cz+b*.52,a?.02:.3+rnd()*.7,.02+rnd()*.05,b?.02:.3+rnd()*.7,0,rnd()<.5?0xff30b0:0x30ffe0])}}
+  if(ch==4&&t==0&&rnd()<.025){const q=.08+rnd()*.2;woodL.push([cx,.9+rnd()*.7,cz,q,q,q,rnd()*3])}
   if(t==3){const[a,b]=N4.find(([a,b])=>M[y+b]?.[x+a]===0)||[0,1]; // hollow cabinet with a slatted front
    const panel=(f,side,h,sy,depth,wide)=>closet.push([cx+a*f+b*side,h,cz+b*f+a*side,a?depth:wide,sy,b?depth:wide]);
    panel(-.45,0,.8,1.6,.04,.92);panel(0,-.45,.8,1.6,.92,.04);panel(0,.45,.8,1.6,.92,.04);panel(0,0,1.62,.04,.94,.94);
@@ -347,16 +384,16 @@ function build(ch){
    if(x%4==0)trim.push([cx,HT-.04,cz,.16,.1,1])}
  }
  const ex=exitT[0]+.5,ez=exitT[1];walls.push([ex,HT/2,ez+.65,1,HT,.6,0,tint[4]]);
- instances(wallM,walls);instances(wood,trim);instances(wood,woodL);instances(paint,books);instances(paint,junk,false);instances(wood,closet);instances(metal,knobs,false);
+ instances(L.wall,walls);instances(paint,soft);instances(paint,toys);instances(glow,screens,false);instances(wood,trim);instances(wood,woodL);instances(paint,books);instances(paint,junk,false);instances(wood,closet);instances(metal,knobs,false);
  instances(wood,[[ex,.8,ez+.05,.86,1.6,.12]]);instances(metal,[0,1,2].map(i=>[ex+.25,.6+i*.3,ez-.03,.12,.1,.05]));
- for(const[mat,y,rx]of[[floorM,0,-1],[ceilM,HT,1]]){const g=new V.PlaneGeometry(W,H),uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*W/2,uv.getY(i)*H/2);const m=new V.Mesh(g,mat);m.rotation.x=rx*Math.PI/2;m.position.set(W/2,y,H/2);m.receiveShadow=true;world.add(m)}
- for(let y=0;y<CH;y++)for(let x=0;x<CW;x++){if(rnd()<.6){const m=new V.Mesh(new V.PlaneGeometry(4.2,2.6),rug);m.rotation.x=-Math.PI/2;m.position.set(x*8+4.5,.008,y*8+4.5);m.receiveShadow=true;world.add(m)}
-  if(rnd()<.45||(x==CW>>1&&y==CH-1))lamps.push({x:x*8+4.5,z:y*8+4.5,c:[0xff9a48,0x4f8cff,0xc23048][rnd()*3|0]})}
+ for(const[mat,y,rx]of[[L.floor,0,-1],[ceilM,HT,1]]){const g=new V.PlaneGeometry(W,H),uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*W/2,uv.getY(i)*H/2);const m=new V.Mesh(g,mat);m.rotation.x=rx*Math.PI/2;m.position.set(W/2,y,H/2);m.receiveShadow=true;world.add(m)}
+ for(let y=0;y<CH;y++)for(let x=0;x<CW;x++){if((ch==1||ch==4)&&rnd()<.6){const m=new V.Mesh(new V.PlaneGeometry(4.2,2.6),rug);m.rotation.x=-Math.PI/2;m.position.set(x*8+4.5,.008,y*8+4.5);m.receiveShadow=true;world.add(m)}
+  if(rnd()<.45||(x==CW>>1&&y==CH-1))lamps.push({x:x*8+4.5,z:y*8+4.5,c:L.lamps[rnd()*L.lamps.length|0]})}
  for(const l of lamps){const b=new V.Mesh(lampGeo,new V.MeshBasicMaterial({color:l.c}));b.position.set(l.x,1.72,l.z);world.add(b)}
 }
 
 /* ---------- lights and props ---------- */
-scene.add(new V.HemisphereLight(0x3a4670,0x100806,.26));
+const hemi=new V.HemisphereLight(0x3a4670,0x100806,.34);scene.add(hemi);
 const torch=new V.SpotLight(0xffe6bd,2.1,11,.55,.55,1.4);torch.position.set(.18,-.16,0);torch.target.position.set(0,-.05,-3);torch.castShadow=true;torch.shadow.mapSize.set(1024,1024);torch.shadow.camera.near=.1;torch.shadow.bias=-.002;cam.add(torch,torch.target);
 const fill=new V.PointLight(0x9a7a66,.3,2.6,2);cam.add(fill);
 const pool=[0,1,2].map(()=>{const l=new V.PointLight(0xffffff,.9,7,2);scene.add(l);return l});
@@ -424,7 +461,10 @@ function human(o){
  root.scale.setScalar(o.scale||1);root.visible=false;scene.add(root);return{root,jt,mats,o};
 }
 function pose(h,t,walk,hunting){
- const j=h.jt,o=h.o,sw=Math.sin(t)*walk,tw=R()<(o.glow?.05:.01)?(R()-.5):0;
+ const j=h.jt,o=h.o;if(o.stiff)t=Math.round(t*1.3)/1.3;const sw=Math.sin(t)*walk,tw=!o.stiff&&R()<(o.glow?.05:.01)?(R()-.5):0;o.tick&&o.tick();
+ if(o.crawl){j.spine.rotation.set(1.45,sw*.2,sw*.12);j.neck.rotation.set(-1.3,tw,Math.sin(t*.7)*.3+tw);
+  for(const[n,d]of[['L',1],['R',-1]]){j['hip'+n].rotation.x=-.15+d*sw*.45;j['kn'+n].rotation.x=1.65;j['sh'+n].rotation.set(-1.45-d*sw*.5,0,-d*.2);j['el'+n].rotation.x=-.15}
+  return}
  j.hipL.rotation.x=sw*.55;j.hipR.rotation.x=-sw*.55;j.knL.rotation.x=Math.max(0,Math.sin(t+1.6))*.8*walk;j.knR.rotation.x=Math.max(0,-Math.sin(t+1.6))*.8*walk;
  j.spine.rotation.set((o.hunch||0)+(hunting?.14:0),sw*.08,tw*.12);
  for(const[n,s]of[['L',-1],['R',1]]){
@@ -432,9 +472,39 @@ function pose(h,t,walk,hunting){
   j['el'+n].rotation.x=hunting?-.35:-.12-walk*.2;}
  j.neck.rotation.set(-(o.hunch||0)*.8+(o.dead?tw*.4:0),tw,o.tilt?o.tilt+Math.sin(t*.37)*.12+tw*.5:tw*.3);
 }
-const hunterM=human({skin:'#a9a49a',skinC:0x8d887e,dead:1,gape:1,glow:0xfff2d0,brow:'#1a1210',top:0x141013,legs:0x0d0b0d,hair:0x050405,coat:1,sleeve:0,claw:1,bare:1,arm:1.3,scale:1.06,hunch:.22,tilt:.38,len:.3,strands:90});
+const hunterM=human({skin:'#a9a49a',skinC:0x8d887e,dead:1,gape:1,glow:0xfff2d0,brow:'#1a1210',top:0x141013,legs:0x0d0b0d,hair:0x050405,coat:1,sleeve:0,claw:1,bare:1,arm:1.3,scale:.9,hunch:.22,tilt:.38,len:.3,strands:90});
 const echoM=[...Array(4)].map(()=>human({skin:'#8c9a9c',skinC:0x748688,dead:1,brow:'#20262a',top:0x5e2a28,legs:0x252c38,hair:0x17130f,sleeve:1,alpha:.82,tilt:-.14,len:.13}));
 const maraM=human({skin:'#d6b8a2',skinC:0xc4a48e,brow:'#4a2c18',top:0x3f5a66,legs:0xc4a48e,hair:0x3a1e10,dress:1,sleeve:1,scale:.9,len:.34,strands:110});
+
+/* ---------- one monster per chapter ---------- */
+const part=(par,geo,m,x=0,y=0,z=0)=>{const q=new V.Mesh(geo,m);q.position.set(x,y,z);q.castShadow=true;par.add(q);return q};
+const std=(c,rough=.7,extra={})=>{const m=new V.MeshStandardMaterial(Object.assign({color:c,roughness:rough},extra));m.color.convertSRGBToLinear();return m};
+const bald=h=>{const n=h.jt.neck;for(const c of n.children.slice(2))n.remove(c)}; // keep neck and head only
+const mannequin=(()=>{const h=human({skin:'#caa98a',skinC:0xb89a7c,brow:'#000',top:0xb89a7c,legs:0xb89a7c,hair:0,sleeve:0,bare:1,arm:1.1,scale:.9,len:.1,tilt:.5});
+ bald(h);h.jt.neck.children[1].material=std(0xc8a888,.25);h.o.stiff=1;
+ part(h.jt.spine,new V.BoxGeometry(.09,.13,.01),std(0xf0e060,.9,{emissive:0x403808}),.07,.22,.12);
+ for(const n of['shL','shR','elL','elR','hipL','hipR','knL','knR'])part(h.jt[n],new V.SphereGeometry(.052,10,8),std(0x3a2a20,.5));return h})();
+const sitter=(()=>{const h=human({skin:'#d8cfc0',skinC:0xb8ae9e,dead:1,brow:'#2a1a14',top:0x5a3038,legs:0x2a1a1c,hair:0x1a100a,dress:1,coat:1,sleeve:1,claw:1,arm:1.15,scale:.9,len:.5,strands:40,hunch:.12,glow:0xffc070});
+ part(h.jt.neck,new V.SphereGeometry(.085,16,12),std(0x1a100a),0,.36,-.04);part(h.jt.spine,new V.BoxGeometry(.2,.5,.012),std(0xe8e0cc,.95),0,-.02,.135);
+ const red=std(0x701018,.6,{emissive:0x200004});part(h.jt.neck,new V.BoxGeometry(.11,.008,.008),red,0,.135,.112);for(let i=-3;i<=3;i++)part(h.jt.neck,new V.BoxGeometry(.006,.045,.006),red,i*.017,.135,.114);return h})();
+const crib=(()=>{const h=human({skin:'#e8e4dc',skinC:0xd8d2c8,dead:1,gape:1,brow:'#4a3a34',top:0x8a9a98,legs:0xd8d2c8,hair:0x2a1a14,bare:1,sleeve:0,claw:1,arm:.82,scale:1,len:.08,strands:10,glow:0xbfe8ff});
+ h.jt.neck.scale.setScalar(1.7);h.jt.neck.position.y=.5;Object.assign(h.o,{crawl:1,eye:.66,fwd:.62});h.jt.hipL.position.y=h.jt.hipR.position.y=h.jt.spine.position.y=.45;return h})();
+const screenHead=(()=>{const h=human({skin:'#333',skinC:0x20242c,brow:'#000',top:0x0c0e14,legs:0x0a0c10,hair:0,coat:1,sleeve:1,claw:1,arm:1.35,scale:.88,len:.1,hunch:.1});
+ bald(h);const n=h.jt.neck;n.remove(n.children[1]);part(n,new V.BoxGeometry(.4,.32,.3),std(0x18161c,.4),0,.24,0);
+ const c=document.createElement('canvas');c.width=64;c.height=48;const g=c.getContext('2d'),tex=new V.CanvasTexture(c);tex.magFilter=V.NearestFilter;
+ part(n,new V.PlaneGeometry(.33,.25),new V.MeshBasicMaterial({map:tex,fog:false}),0,.24,.152);
+ h.o.tick=()=>{for(let y=0;y<48;y+=2)for(let x=0;x<64;x+=2){const v=R()*170|0;g.fillStyle=`rgb(${v*.7|0},${v},${v+40})`;g.fillRect(x,y,2,2)}g.fillStyle='#000';g.fillRect(14,13,9,9);g.fillRect(41,13,9,9);g.fillRect(16,32,32,5+R()*9);tex.needsUpdate=true};return h})();
+const glitch=(()=>{const h=human({skin:'#8a7a9a',skinC:0x302040,dead:1,gape:1,glow:0x30ffe0,brow:'#100018',top:0x180820,legs:0x100418,hair:0xff30b0,coat:1,claw:1,bare:1,sleeve:0,arm:1.3,scale:.9,len:.35,strands:60,tilt:.6,hunch:.2});
+ const a=std(0xff30b0,.5,{emissive:0x80104a,transparent:true,opacity:.55}),b=std(0x30ffe0,.5,{emissive:0x108070,transparent:true,opacity:.55}),bits=[...Array(14)].map((_,i)=>part(h.root,box,i%2?a:b));
+ h.o.tick=()=>{if(R()<.25)for(const q of bits){q.position.set((R()-.5)*.8,R()*1.6,(R()-.5)*.4);q.scale.set(.03+R()*.22,.01+R()*.05,.03)}
+  const k=R()<.06;h.jt.neck.position.x=k?(R()-.5)*.25:0;h.jt.shL.position.y=.47+(k?R()*.2:0);h.jt.shR.scale.y=k?1.6:1};return h})();
+const MON=[mannequin,sitter,crib,screenHead,glitch];
+const MONSTER=[
+ ["A plastic foot scrapes. The Mannequin is shopping for you.","\"Everything must go,\" it says without a mouth."],
+ ["Someone is humming. The Babysitter wants you in bed.","\"Rules are rules,\" she whispers through the stitches."],
+ ["Small hands slap the floor. Something from the cribs is crawling.","It only wanted to be picked up."],
+ ["Static rises. The Watcher has you on screen.","\"Continue watching?\""],
+ ["The house tears. The Corrupted Save is loose.","\"yOuR tUrN iS oVeR.\""]];
 
 /* ---------- post processing ---------- */
 const rt=new V.WebGLRenderTarget(4,4,{type:V.HalfFloatType});
@@ -464,7 +534,7 @@ function resize(){const d=Math.min(devicePixelRatio||1,1.25);gl.setPixelRatio(d)
 addEventListener('resize',resize);resize();
 function render(){
  const t=performance.now()/1000;
- const all=[hunterM,maraM,...echoM];all.forEach(a=>a.root.visible=false);tv.visible=false;
+ const all=[hunterM,maraM,...echoM,...MON];all.forEach(a=>a.root.visible=false);tv.visible=false;
  let px,pz;
  if(state=='cine'&&cine){
   // staged in the start room: actor stands north of the camera
@@ -485,11 +555,11 @@ function render(){
   const place=(h,e,hunt)=>{const dx=e.x-(e.lx??e.x),dy=e.y-(e.ly??e.y),v=Math.hypot(dx,dy);e.lx=e.x;e.ly=e.y;if(v>.05){e.dir=Math.atan2(dx,dy);e.w=8}else e.w=Math.max(0,(e.w||0)-1);
    e.ph=(e.ph||0)+Math.min(v,3)*.11;h.root.visible=true;h.root.position.set(e.x/T+(R()<.04?R()*.16-.08:0),0,e.y/T);
    const near=Math.hypot(px-e.x/T,pz-e.y/T)<4;h.root.rotation.y=near||hunt?Math.atan2(px-e.x/T,pz-e.y/T):e.dir||0;pose(h,e.ph,e.w?1:0,hunt)};
-  if(state!='menu'){echoM.forEach((h,i)=>{const e=echoes[i];e&&e.on&&place(h,e,dist(e)<3*T)});grudge&&place(hunterM,grudge,grudge.hunt)}
+  if(state!='menu'){echoM.forEach((h,i)=>{const e=echoes[i];e&&e.on&&place(h,e,dist(e)<3*T)});grudge&&place(MON[CI],grudge,grudge.hunt)}
   if(state=='dead'&&scareT>0){ // face in your face
-   scareT--;const h=scarer&&scarer.g?hunterM:echoM[0];all.forEach(a=>a.root.visible=false);
-   const f=new V.Vector3(Math.cos(headA),0,Math.sin(headA)),eye=new V.Vector3();if(gl.xr.isPresenting)eye.set(px,headY,pz);else{cam.rotation.x=0;cam.getWorldDirection(f);eye.copy(cam.position)}const s=h.o.scale||1,d=.42+scareT*.002;
-   h.root.visible=true;h.root.position.set(eye.x+f.x*d,eye.y-1.5*s,eye.z+f.z*d);h.root.rotation.y=Math.atan2(-f.x,-f.z);pose(h,t*30,0,true);h.jt.spine.rotation.x=0;h.jt.neck.rotation.set((R()-.5)*.2,(R()-.5)*.25,(R()-.5)*.4)}
+   scareT--;const h=scarer&&scarer.g?MON[CI]:echoM[0];all.forEach(a=>a.root.visible=false);
+   const f=new V.Vector3(Math.cos(headA),0,Math.sin(headA)),eye=new V.Vector3();if(gl.xr.isPresenting)eye.set(px,headY,pz);else{cam.rotation.x=0;cam.getWorldDirection(f);eye.copy(cam.position)}const s=h.o.scale||1,d=.42+(h.o.fwd||0)+scareT*.002;
+   h.root.visible=true;h.root.position.set(eye.x+f.x*d,eye.y-(h.o.eye||1.5*s),eye.z+f.z*d);h.root.rotation.y=Math.atan2(-f.x,-f.z);pose(h,t*30,0,true);if(!h.o.crawl)h.jt.spine.rotation.x=0;h.jt.neck.rotation.set((h.o.crawl?-1.3:0)+(R()-.5)*.2,(R()-.5)*.25,(R()-.5)*.4)}
  }
  const flick=(R()<.012+threat*.1?.35:1)*(.95+Math.sin(t*23)*.05);
  torch.intensity=state=='cine'?1.5:P&&P.hid?.3:2.1*flick;
