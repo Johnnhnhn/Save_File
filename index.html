@@ -182,7 +182,7 @@ function use(){
  if(got<c.items&&dist(item)<1.3*T){rec=0;say(`The ${c.thing} begins to play. Stay close... it can hear it.`,3);return}
  if(noteNear())return readNote();
  const k=closetHere();
- if(k){P.hid=k;S.closets.push(k);S.closets=S.closets.slice(-6);save();creak();say("You hold your breath.",3);return}
+ if(k){P.hid=k;const n=N4.find(([a,b])=>M[k[1]+b]?.[k[0]+a]===0)||[0,1];P.a+=Math.atan2(n[1],n[0])-(gl.xr.isPresenting?headA:P.a);S.closets.push(k);S.closets=S.closets.slice(-6);save();creak();say("You hold your breath.",3);return}
  if(atDoor()){if(got<c.items){say(`Locked. ${c.items-got} more ${c.thing}s.`);noise(.3,.3,500)}else finishChapter()}
 }
 const panel=h=>{unlock();$('box').innerHTML=h;$('ui').style.display='flex'};
@@ -337,7 +337,11 @@ function build(ch){
   if(t==1){walls.push([cx,HT/2,cz,1,HT,1,0,tint[rm]]);for(const h of[.05,HT-.05])trim.push([cx,h,cz,1.04,.1,1.04])}
   if(t==2){if(rm==3){woodL.push([cx,.72,cz,.9,1.44,.5]);for(const side of[-1,1])for(let sh=0;sh<4;sh++){woodL.push([cx,.1+sh*.34,cz+side*.3,.92,.04,.14]);for(let bx=-.42;bx<.4;){const w=.04+rnd()*.05,hh=.18+rnd()*.11;if(rnd()>.12)books.push([cx+bx+w/2,.12+sh*.34+hh/2,cz+side*.3,w*.9,hh,.1,0,[0x8a2f3b,0x2f6a60,0xa08a40,0x4a467c,0x6b4a30][rnd()*5|0]]);bx+=w}}}
    else{woodL.push([cx,.62,cz,.96,.08,.96]);for(const a of[-.4,.4])for(const b of[-.4,.4])woodL.push([cx+a,.3,cz+b,.09,.6,.09]);for(let i=0;i<3;i++){const s=.08+rnd()*.12;junk.push([cx+rnd()*.6-.3,.66+s/2,cz+rnd()*.6-.3,s,s*(.5+rnd()),s,rnd()*3,[0xddd2bb,0x6a7a86,0x8a5a4a][rnd()*3|0]])}}}
-  if(t==3){closet.push([cx,.8,cz,.92,1.6,.92]);const n=N4.find(([a,b])=>M[y+b]?.[x+a]===0);if(n){const[a,b]=n,fx=cx+a*.47,fz=cz+b*.47;for(const q of[-.22,.22]){trim.push([fx+b*q,.8,fz+a*q,a?.03:.4,1.45,b?.03:.4]);knobs.push([fx+b*q*.3+a*.03,.8,fz+a*q*.3+b*.03,.05,.09,.05])}}}
+  if(t==3){const[a,b]=N4.find(([a,b])=>M[y+b]?.[x+a]===0)||[0,1]; // hollow cabinet with a slatted front
+   const panel=(f,side,h,sy,depth,wide)=>closet.push([cx+a*f+b*side,h,cz+b*f+a*side,a?depth:wide,sy,b?depth:wide]);
+   panel(-.45,0,.8,1.6,.04,.92);panel(0,-.45,.8,1.6,.92,.04);panel(0,.45,.8,1.6,.92,.04);panel(0,0,1.62,.04,.94,.94);
+   panel(.45,0,.22,.44,.04,.92);for(let h=.49;h<1.5;h+=.12)panel(.45,0,h,.05,.04,.92);panel(.45,0,1.55,.12,.04,.92);
+   for(const q of[-.43,0,.43])panel(.45,q,.8,1.6,.05,q?.06:.025)}
   if(t==0){for(let i=0;i<3;i++)if(rnd()<.35){const s=.02+rnd()*.07,paper=rnd()<.3;junk.push([x+rnd(),paper?.004:s*.2,y+rnd(),paper?.16:s,paper?.005:s*.4,paper?.21:s*(.5+rnd()),rnd()*3,paper?0xc8bfa5:0x4a3a30])}
    if(x%4==0)trim.push([cx,HT-.04,cz,.16,.1,1])}
  }
@@ -475,8 +479,8 @@ function render(){
   px=P?P.x/T:spawn.x/T;pz=P?P.y/T:spawn.y/T;const a=P?P.a:-Math.PI/2+Math.sin(t*.2)*.8;
   const q=shake>0?shake--/900:0,bob=P?Math.sin(P.step*.2856)*.025:0;
   if(!gl.xr.isPresenting){cam.position.set(px+(R()-.5)*q,(P&&P.hid?1.1:1.28)+bob+(R()-.5)*q,pz);cam.rotation.set(-.04,-a-Math.PI/2,0);
-  if(P&&P.hid){const[x,y]=P.hid,n=N4.find(([p,r])=>M[y+r]?.[x+p]===0)||[0,1];cam.position.set(x+.5+n[0]*.56,1.1,y+.5+n[1]*.56)}}
-  else if(P&&P.hid){const[x,y]=P.hid,n=N4.find(([p,r])=>M[y+r]?.[x+p]===0)||[0,1];px=x+.5+n[0]*.56;pz=y+.5+n[1]*.56}
+  if(P&&P.hid){const[x,y]=P.hid,n=N4.find(([p,r])=>M[y+r]?.[x+p]===0)||[0,1];cam.position.set(x+.5,1.05,y+.5)}}
+  else if(P&&P.hid){const[x,y]=P.hid,n=N4.find(([p,r])=>M[y+r]?.[x+p]===0)||[0,1];px=x+.5;pz=y+.5}
   const place=(h,e,hunt)=>{const dx=e.x-(e.lx??e.x),dy=e.y-(e.ly??e.y),v=Math.hypot(dx,dy);e.lx=e.x;e.ly=e.y;if(v>.05){e.dir=Math.atan2(dx,dy);e.w=8}else e.w=Math.max(0,(e.w||0)-1);
    e.ph=(e.ph||0)+Math.min(v,3)*.11;h.root.visible=true;h.root.position.set(e.x/T+(R()<.04?R()*.16-.08:0),0,e.y/T);
    const near=Math.hypot(px-e.x/T,pz-e.y/T)<4;h.root.rotation.y=near||hunt?Math.atan2(px-e.x/T,pz-e.y/T):e.dir||0;pose(h,e.ph,e.w?1:0,hunt)};
@@ -487,13 +491,13 @@ function render(){
    h.root.visible=true;h.root.position.set(eye.x+f.x*d,eye.y-1.5*s,eye.z+f.z*d);h.root.rotation.y=Math.atan2(-f.x,-f.z);pose(h,t*30,0,true);h.jt.spine.rotation.x=0;h.jt.neck.rotation.set((R()-.5)*.2,(R()-.5)*.25,(R()-.5)*.4)}
  }
  const flick=(R()<.012+threat*.1?.35:1)*(.95+Math.sin(t*23)*.05);
- torch.intensity=state=='cine'?1.5:P&&P.hid?.15:2.1*flick;
+ torch.intensity=state=='cine'?1.5:P&&P.hid?.3:2.1*flick;
  lamps.slice().sort((a,b)=>Math.hypot(a.x-px,a.z-pz)-Math.hypot(b.x-px,b.z-pz)).slice(0,3).forEach((l,i)=>{pool[i].position.set(l.x,1.6,l.z);pool[i].color.setHex(l.c);pool[i].intensity=.85+Math.sin(t*5+i*2)*.1+(R()<.02?-.5:0)});
  const showItem=!!(P&&item&&got<CHAPTERS[CI].items&&state!='cine');
  itemObj.visible=itemLight.visible=showItem;noteObj.visible=!!(P&&note&&!S.notes.includes(CI)&&state!='cine');
  if(showItem){itemObj.position.set(item.x/T,.8+Math.sin(t*2)*.05,item.y/T);itemObj.rotation.y=t*1.5;itemLight.position.copy(itemObj.position)}
  if(noteObj.visible)noteObj.position.set(note.x/T,.02,note.y/T);
- post.uniforms.time.value=t%100;post.uniforms.threat.value=state=='play'||state=='dead'?Math.max(threat,0):0;post.uniforms.hide.value=P&&P.hid&&state=='play'?1:0;
+ post.uniforms.time.value=t%100;post.uniforms.threat.value=state=='play'||state=='dead'?Math.max(threat,0):0;post.uniforms.hide.value=0;
  if(gl.xr.isPresenting){vrFrame(px,pz);gl.render(scene,cam)}else{gl.setRenderTarget(rt);gl.render(scene,cam);gl.setRenderTarget(null);gl.render(pScene,pCam)}
 }
 /* ---------- VR (Quest controllers) ---------- */
@@ -543,7 +547,7 @@ function vrFrame(px,pz){
  const cineOn=state=='cine';
  // cutscenes face the actor; otherwise stick turning rotates the rig
  const ry=cineOn?0:-(P?P.a:-Math.PI/2)-Math.PI/2,off=new V.Vector3(head.position.x,0,head.position.z).applyAxisAngle(new V.Vector3(0,1,0),ry);
- rig.rotation.y=ry;rig.position.set(px-off.x,Math.min(0,1.62-head.position.y),pz-off.z);
+ rig.rotation.y=ry;rig.position.set(px-off.x,(P&&P.hid&&!cineOn?1.05-head.position.y:Math.min(0,1.3-head.position.y)),pz-off.z);
  f.applyAxisAngle(new V.Vector3(0,1,0),ry);headA=Math.atan2(f.z,f.x);headY=head.position.y+rig.position.y;
  const flat=new V.Vector3(f.x,0,f.z).normalize(),want=new V.Vector3(px+flat.x*1.3,headY-.08,pz+flat.z*1.3);
  uiPlane.position.lerp(want,uiPlane.position.distanceTo(want)>1.5?1:.08);uiPlane.lookAt(px,headY,pz);
