@@ -242,8 +242,9 @@ function update(){
  const c=CHAPTERS[CI];tick++;
  P.a+=((K.ArrowRight?1:0)-(K.ArrowLeft?1:0))*.045;
  let st=(K.KeyD?1:0)-(K.KeyA?1:0)+(joy?joy.dx:0),fw=(K.KeyW||K.ArrowUp?1:0)-(K.KeyS||K.ArrowDown?1:0)-(joy?joy.dy:0);
+ st+=vr.x;fw-=vr.y;
  const m=Math.hypot(st,fw);
- if(!P.hid&&m>.25){const k=2.3/Math.max(m,1),co=Math.cos(P.a),q=Math.sin(P.a);move(P,(co*fw-q*st)*k,(q*fw+co*st)*k);if(++P.step%22==0)noise(.09,.16,500+R()*300)}
+ if(!P.hid&&m>.25){const k=2.3/Math.max(m,1),ha=gl.xr.isPresenting?headA:P.a,co=Math.cos(ha),q=Math.sin(ha);move(P,(co*fw-q*st)*k,(q*fw+co*st)*k);if(++P.step%22==0)noise(.09,.16,500+R()*300)}
  if(tick%4==0&&path.length<900)path.push([P.x|0,P.y|0]);
  if(rec!==null){
   if(P.hid||dist(item)>1.8*T){rec=null;say("The memory stops. Start it again.")}
@@ -294,7 +295,7 @@ function update(){
 const V=THREE,gl=new V.WebGLRenderer({canvas:cv,powerPreference:'high-performance'});
 gl.shadowMap.enabled=true;gl.shadowMap.type=V.PCFSoftShadowMap;
 const scene=new V.Scene();scene.fog=new V.FogExp2(0x05040a,.17);scene.background=new V.Color(0x05040a);
-const cam=new V.PerspectiveCamera(74,1,.04,40);cam.rotation.order='YXZ';scene.add(cam);
+const cam=new V.PerspectiveCamera(74,1,.04,40);cam.rotation.order='YXZ';const rig=new V.Group();rig.add(cam);scene.add(rig);
 let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 // tileable value noise
 const G=[...Array(4096)].map(rnd);
@@ -464,8 +465,7 @@ function render(){
   const[,,actor,shot]=cine.shots[cine.i],k=Math.min(1,cine.t/cine.dur),ax=(spawn.x/T),az=(spawn.y/T)-2.6;
   const hi=actor=='tv'?.76:actor=='mara'?1.22:1.36;
   const c={wide:[.9-k*.3,1.35,2.7-k*.4],push:[.25,hi+.05,2.2-k*.95],close:[-.12+k*.2,hi,1.0-k*.12],orbit:[Math.sin(k*1.5-.75)*1.9,1.45,Math.cos(k*1.5-.75)*1.9]}[shot];
-  cam.position.set(ax+c[0],c[1],az+c[2]);cam.lookAt(ax,shot=='wide'?1:hi,az);
-  px=cam.position.x;pz=cam.position.z;
+  if(gl.xr.isPresenting){px=ax;pz=az+(shot=='close'?1.1:2.1)}else{cam.position.set(ax+c[0],c[1],az+c[2]);cam.lookAt(ax,shot=='wide'?1:hi,az);px=cam.position.x;pz=cam.position.z}
   const h={hunter:hunterM,mara:maraM,echo:echoM[0]}[actor];
   if(h){h.root.visible=true;h.root.position.set(ax,0,az);h.root.rotation.y=Math.atan2(px-ax,pz-az)*.8;pose(h,t*1.4,0,actor=='hunter'&&shot=='close')}
   if(actor=='echo')for(let i=1;i<3;i++){const e=echoM[i];e.root.visible=true;e.root.position.set(ax+(i==1?-.9:.95),0,az-.6);e.root.rotation.y=Math.atan2(px-ax,pz-az+.6);pose(e,t+i*2,0)}
@@ -473,16 +473,17 @@ function render(){
  }else{
   px=P?P.x/T:spawn.x/T;pz=P?P.y/T:spawn.y/T;const a=P?P.a:-Math.PI/2+Math.sin(t*.2)*.8;
   const q=shake>0?shake--/900:0,bob=P?Math.sin(P.step*.2856)*.025:0;
-  cam.position.set(px+(R()-.5)*q,(P&&P.hid?1.1:1.28)+bob+(R()-.5)*q,pz);cam.rotation.set(-.04,-a-Math.PI/2,0);
-  if(P&&P.hid){const[x,y]=P.hid,n=N4.find(([p,r])=>M[y+r]?.[x+p]===0)||[0,1];cam.position.set(x+.5+n[0]*.56,1.1,y+.5+n[1]*.56)}
+  if(!gl.xr.isPresenting){cam.position.set(px+(R()-.5)*q,(P&&P.hid?1.1:1.28)+bob+(R()-.5)*q,pz);cam.rotation.set(-.04,-a-Math.PI/2,0);
+  if(P&&P.hid){const[x,y]=P.hid,n=N4.find(([p,r])=>M[y+r]?.[x+p]===0)||[0,1];cam.position.set(x+.5+n[0]*.56,1.1,y+.5+n[1]*.56)}}
+  else if(P&&P.hid){const[x,y]=P.hid,n=N4.find(([p,r])=>M[y+r]?.[x+p]===0)||[0,1];px=x+.5+n[0]*.56;pz=y+.5+n[1]*.56}
   const place=(h,e,hunt)=>{const dx=e.x-(e.lx??e.x),dy=e.y-(e.ly??e.y),v=Math.hypot(dx,dy);e.lx=e.x;e.ly=e.y;if(v>.05){e.dir=Math.atan2(dx,dy);e.w=8}else e.w=Math.max(0,(e.w||0)-1);
    e.ph=(e.ph||0)+Math.min(v,3)*.11;h.root.visible=true;h.root.position.set(e.x/T+(R()<.04?R()*.16-.08:0),0,e.y/T);
    const near=Math.hypot(px-e.x/T,pz-e.y/T)<4;h.root.rotation.y=near||hunt?Math.atan2(px-e.x/T,pz-e.y/T):e.dir||0;pose(h,e.ph,e.w?1:0,hunt)};
   if(state!='menu'){echoM.forEach((h,i)=>{const e=echoes[i];e&&e.on&&place(h,e,dist(e)<3*T)});grudge&&place(hunterM,grudge,grudge.hunt)}
   if(state=='dead'&&scareT>0){ // face in your face
    scareT--;const h=scarer&&scarer.g?hunterM:echoM[0];all.forEach(a=>a.root.visible=false);
-   const f=new V.Vector3();cam.rotation.x=0;cam.getWorldDirection(f);const s=h.o.scale||1,d=.42+scareT*.002;
-   h.root.visible=true;h.root.position.set(cam.position.x+f.x*d,cam.position.y-1.5*s,cam.position.z+f.z*d);h.root.rotation.y=Math.atan2(-f.x,-f.z);pose(h,t*30,0,true);h.jt.spine.rotation.x=0;h.jt.neck.rotation.set((R()-.5)*.2,(R()-.5)*.25,(R()-.5)*.4)}
+   const f=new V.Vector3(Math.cos(headA),0,Math.sin(headA)),eye=new V.Vector3();if(gl.xr.isPresenting)eye.set(px,headY,pz);else{cam.rotation.x=0;cam.getWorldDirection(f);eye.copy(cam.position)}const s=h.o.scale||1,d=.42+scareT*.002;
+   h.root.visible=true;h.root.position.set(eye.x+f.x*d,eye.y-1.5*s,eye.z+f.z*d);h.root.rotation.y=Math.atan2(-f.x,-f.z);pose(h,t*30,0,true);h.jt.spine.rotation.x=0;h.jt.neck.rotation.set((R()-.5)*.2,(R()-.5)*.25,(R()-.5)*.4)}
  }
  const flick=(R()<.012+threat*.1?.35:1)*(.95+Math.sin(t*23)*.05);
  torch.intensity=state=='cine'?1.5:P&&P.hid?.15:2.1*flick;
@@ -492,9 +493,80 @@ function render(){
  if(showItem){itemObj.position.set(item.x/T,.8+Math.sin(t*2)*.05,item.y/T);itemObj.rotation.y=t*1.5;itemLight.position.copy(itemObj.position)}
  if(noteObj.visible)noteObj.position.set(note.x/T,.02,note.y/T);
  post.uniforms.time.value=t%100;post.uniforms.threat.value=state=='play'||state=='dead'?Math.max(threat,0):0;post.uniforms.hide.value=P&&P.hid&&state=='play'?1:0;
- gl.setRenderTarget(rt);gl.render(scene,cam);gl.setRenderTarget(null);gl.render(pScene,pCam);
+ if(gl.xr.isPresenting){vrFrame(px,pz);gl.render(scene,cam)}else{gl.setRenderTarget(rt);gl.render(scene,cam);gl.setRenderTarget(null);gl.render(pScene,pCam)}
 }
+/* ---------- VR (Quest controllers) ---------- */
+const vr={x:0,y:0,sel:0,held:{},turned:false,nav:false,pad:[],buzz:0};
+let head=null,headA=-Math.PI/2,headY=1.4,uiKey='';
+const uc=document.createElement('canvas');uc.width=1024;uc.height=768;const ug=uc.getContext('2d'),utex=new V.CanvasTexture(uc);utex.minFilter=V.LinearFilter;
+const uiPlane=new V.Mesh(new V.PlaneGeometry(1.2,.9),new V.MeshBasicMaterial({map:utex,transparent:true,depthTest:false,fog:false,toneMapped:false}));uiPlane.renderOrder=999;uiPlane.visible=false;scene.add(uiPlane);
+function wrap(text,x,y,w,lh){let line='';for(const word of String(text).split(/\s+/)){if(line&&ug.measureText(line+word).width>w){ug.fillText(line,x,y);y+=lh;line=''}line+=word+' '}ug.fillText(line,x,y);return y+lh}
+const menuOpen=()=>$('ui').style.display!='none';
+function drawUI(){
+ const menuOn=menuOpen(),sub=state=='cine'?$('sub').innerText:'',msg=$('msg').textContent,hud=$('hud').innerText;
+ const items=menuOn?[...$('box').children]:[];
+ const key=[menuOn,vr.sel,sub,msg,hud,items.map(e=>e.textContent).join()].join('|');if(key==uiKey)return;uiKey=key;
+ ug.clearRect(0,0,1024,768);ug.textAlign='center';ug.textBaseline='top';ug.shadowColor='#000';ug.shadowBlur=8;
+ if(menuOn){ug.fillStyle='#0a070cee';ug.fillRect(0,0,1024,768);let y=30,b=0;
+  for(const e of items){const isB=e.tagName=='BUTTON';ug.font=(e.tagName=='H1'?'bold 56px':'28px')+' monospace';
+   if(isB){const on=b++==vr.sel;ug.fillStyle=on?'#5a1828':'#1c1622';ug.fillRect(60,y-8,904,58);ug.fillStyle='#fff';y=wrap((on?'▶ ':'')+e.textContent,512,y+4,880,32)+24}
+   else{ug.fillStyle='#d8d2c4';y=wrap(e.innerText,512,y,900,e.tagName=='H1'?60:34)+14}}
+  ug.font='22px monospace';ug.fillStyle='#888';ug.fillText('stick: choose · trigger: select',512,730);
+ }else{
+  ug.textAlign='left';ug.font='26px monospace';ug.fillStyle='#d8d2c4aa';hud.split('\n').forEach((l,i)=>ug.fillText(l,30,30+i*32));
+  ug.textAlign='center';ug.font='32px monospace';ug.fillStyle='#fff';
+  if(sub)wrap(sub,512,570,940,40);else if(msg)wrap(msg.replace(/^E to/,'Trigger to'),512,620,900,40);
+  if(sub){ug.font='22px monospace';ug.fillStyle='#999';ug.fillText('trigger: next · B: skip scene',512,735)}
+ }
+ utex.needsUpdate=true;
+}
+function pollPads(){
+ const ses=gl.xr.getSession();vr.x=vr.y=0;vr.pad=[];
+ for(const src of ses.inputSources){const g=src.gamepad;if(!g)continue;vr.pad.push(g);
+  const ax=g.axes[2]||0,ay=g.axes[3]||0,h=src.handedness;
+  if(menuOpen()){if(Math.abs(ay)>.6){if(!vr.nav){vr.nav=true;const n=$('box').querySelectorAll('button').length||1;vr.sel=(vr.sel+(ay>0?1:n-1))%n}}else if(vr.nav===true)vr.nav=false}
+  else if(h=='left'){if(Math.hypot(ax,ay)>.15){vr.x=ax;vr.y=ay}}
+  else if(h=='right'){if(Math.abs(ax)>.7){if(!vr.turned&&P&&state=='play'){vr.turned=true;P.a+=Math.sign(ax)*Math.PI/6}}else vr.turned=false}
+  [0,4,5].forEach(b=>{const id=h+b,down=!!(g.buttons[b]&&g.buttons[b].pressed);
+   if(down&&!vr.held[id]){
+    if(menuOpen()){if(b!=5){const l=$('box').querySelectorAll('button');l[Math.min(vr.sel,l.length-1)]?.click();vr.sel=0}}
+    else if(state=='cine'){if(b==5)endCine();else nextShot()}
+    else use()}
+   vr.held[id]=down});
+ }
+ if(state=='play'&&threat>.2&&--vr.buzz<=0){vr.buzz=70-45*threat;vr.pad.forEach(g=>g.hapticActuators?.[0]?.pulse(Math.min(1,threat),90))}
+}
+function vrFrame(px,pz){
+ if(!head)return;
+ const q=new V.Quaternion().copy(head.orientation),f=new V.Vector3(0,0,-1).applyQuaternion(q);
+ const cineOn=state=='cine';
+ // cutscenes face the actor; otherwise stick turning rotates the rig
+ const ry=cineOn?0:-(P?P.a:-Math.PI/2)-Math.PI/2,off=new V.Vector3(head.position.x,0,head.position.z).applyAxisAngle(new V.Vector3(0,1,0),ry);
+ rig.rotation.y=ry;rig.position.set(px-off.x,Math.min(0,1.62-head.position.y),pz-off.z);
+ f.applyAxisAngle(new V.Vector3(0,1,0),ry);headA=Math.atan2(f.z,f.x);headY=head.position.y+rig.position.y;
+ const flat=new V.Vector3(f.x,0,f.z).normalize(),want=new V.Vector3(px+flat.x*1.3,headY-.08,pz+flat.z*1.3);
+ uiPlane.position.lerp(want,uiPlane.position.distanceTo(want)>1.5?1:.08);uiPlane.lookAt(px,headY,pz);
+ drawUI();
+}
+const torchHome=()=>{cam.add(torch,torch.target);torch.position.set(.18,-.16,0);torch.target.position.set(0,-.05,-3)};
+[0,1].forEach(i=>{const c=gl.xr.getController(i);rig.add(c);c.addEventListener('connected',e=>{if(e.data.handedness=='right'){c.add(torch,torch.target);torch.position.set(0,0,0);torch.target.position.set(0,0,-3)}})});
+const refresh=()=>scene.traverse(o=>o.material&&(o.material.needsUpdate=true));
+async function enterVR(){
+ audio();
+ try{
+  const ses=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});
+  gl.xr.enabled=true;gl.xr.setReferenceSpaceType('local-floor');gl.xr.setFramebufferScaleFactor(.9);
+  gl.toneMapping=V.ACESFilmicToneMapping;gl.toneMappingExposure=1.5;gl.outputEncoding=V.sRGBEncoding;refresh();
+  ses.addEventListener('end',()=>{gl.toneMapping=V.NoToneMapping;gl.outputEncoding=V.LinearEncoding;gl.xr.enabled=false;uiPlane.visible=false;head=null;vr.x=vr.y=0;rig.position.set(0,0,0);rig.rotation.set(0,0,0);torchHome();refresh();setTimeout(resize,100)});
+  await gl.xr.setSession(ses);uiPlane.visible=true;uiKey='';vr.sel=0;
+ }catch(e){vrBtn.textContent="VR could not start here"}
+}
+const vrBtn=document.createElement('button');vrBtn.textContent="🥽 ENTER VR";vrBtn.style.cssText='position:fixed;right:14px;bottom:14px;width:auto;z-index:5;display:none;border-color:#b0203a';vrBtn.onclick=enterVR;document.body.append(vrBtn);
+navigator.xr&&navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(ok)vrBtn.style.display='block'}).catch(()=>{});
 let last=0,acc=0;
-function loop(n){acc+=Math.min(n-last,100);last=n;while(acc>=16.66){update();acc-=16.66}render();requestAnimationFrame(loop)}
-menu();requestAnimationFrame(loop);
+function loop(n,frame){
+ head=null;if(frame&&gl.xr.isPresenting){const p=frame.getViewerPose(gl.xr.getReferenceSpace());if(p)head=p.transform;pollPads()}
+ acc+=Math.max(0,Math.min(n-last,100));last=n;while(acc>=16.66){update();acc-=16.66}render();
+}
+menu();gl.setAnimationLoop(loop);
 </script></body></html>
