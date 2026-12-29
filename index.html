@@ -224,7 +224,8 @@ const K={};let joy=null;
 addEventListener('keydown',e=>{K[e.code]=1;if((e.code=='KeyE'||e.code=='Space')&&!e.repeat&&(state=='play'||state=='cine')){e.preventDefault();use()}if(e.code=='KeyM'&&A){mute=!mute;out.gain.value=mute?0:.8}});
 addEventListener('keyup',e=>K[e.code]=0);addEventListener('blur',()=>{for(const k in K)K[k]=0});
 let look=null;
-const lock=()=>{try{const p=cv.requestPointerLock&&cv.requestPointerLock();p&&p.catch&&p.catch(()=>{})}catch(e){}};
+const QUEST=/OculusBrowser|Quest/i.test(navigator.userAgent),TOUCH=QUEST||matchMedia('(pointer:coarse)').matches;
+const lock=()=>{if(QUEST)return;try{const p=cv.requestPointerLock&&cv.requestPointerLock();p&&p.catch&&p.catch(()=>{})}catch(e){}};
 cv.onpointerdown=e=>{if(e.pointerType=='mouse'){if(!document.pointerLockElement)lock();look={id:e.pointerId,x:e.clientX};return}
  $('act').style.display='block';if(e.clientX<innerWidth/2)joy={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0};else look={id:e.pointerId,x:e.clientX}};
 addEventListener('mousemove',e=>{if(document.pointerLockElement&&state=='play')P.a+=e.movementX*.0025});
@@ -505,7 +506,7 @@ const menuOpen=()=>$('ui').style.display!='none';
 function drawUI(){
  const menuOn=menuOpen(),sub=state=='cine'?$('sub').innerText:'',msg=$('msg').textContent,hud=$('hud').innerText;
  const items=menuOn?[...$('box').children]:[];
- const key=[menuOn,vr.sel,sub,msg,hud,items.map(e=>e.textContent).join()].join('|');if(key==uiKey)return;uiKey=key;
+ const key=[menuOn,vr.sel,sub,msg,hud,$('act').textContent,items.map(e=>e.textContent).join()].join('|');if(key==uiKey)return;uiKey=key;
  ug.clearRect(0,0,1024,768);ug.textAlign='center';ug.textBaseline='top';ug.shadowColor='#000';ug.shadowBlur=8;
  if(menuOn){ug.fillStyle='#0a070cee';ug.fillRect(0,0,1024,768);let y=30,b=0;
   for(const e of items){const isB=e.tagName=='BUTTON';ug.font=(e.tagName=='H1'?'bold 56px':'28px')+' monospace';
@@ -514,7 +515,7 @@ function drawUI(){
   ug.font='22px monospace';ug.fillStyle='#888';ug.fillText('stick: choose · trigger: select',512,730);
  }else{
   ug.textAlign='left';ug.font='26px monospace';ug.fillStyle='#d8d2c4aa';hud.split('\n').forEach((l,i)=>ug.fillText(l,30,30+i*32));
-  ug.textAlign='center';ug.font='32px monospace';ug.fillStyle='#fff';
+  ug.textAlign='center';ug.font='bold 30px monospace';ug.fillStyle='#ffd66b';if(state=='play'&&$('act').textContent!='USE')ug.fillText('[ TRIGGER: '+$('act').textContent+' ]',512,540);ug.font='32px monospace';ug.fillStyle='#fff';
   if(sub)wrap(sub,512,570,940,40);else if(msg)wrap(msg.replace(/^E to/,'Trigger to'),512,620,900,40);
   if(sub){ug.font='22px monospace';ug.fillStyle='#999';ug.fillText('trigger: next · B: skip scene',512,735)}
  }
@@ -523,7 +524,7 @@ function drawUI(){
 function pollPads(){
  const ses=gl.xr.getSession();vr.x=vr.y=0;vr.pad=[];
  for(const src of ses.inputSources){const g=src.gamepad;if(!g)continue;vr.pad.push(g);
-  const ax=g.axes[2]||0,ay=g.axes[3]||0,h=src.handedness;
+  const o=g.axes.length>=4?2:0,ax=g.axes[o]||0,ay=g.axes[o+1]||0,h=src.handedness=='right'?'right':'left';
   if(menuOpen()){if(Math.abs(ay)>.6){if(!vr.nav){vr.nav=true;const n=$('box').querySelectorAll('button').length||1;vr.sel=(vr.sel+(ay>0?1:n-1))%n}}else if(vr.nav===true)vr.nav=false}
   else if(h=='left'){if(Math.hypot(ax,ay)>.15){vr.x=ax;vr.y=ay}}
   else if(h=='right'){if(Math.abs(ax)>.7){if(!vr.turned&&P&&state=='play'){vr.turned=true;P.a+=Math.sign(ax)*Math.PI/6}}else vr.turned=false}
@@ -563,9 +564,33 @@ async function enterVR(){
 }
 const vrBtn=document.createElement('button');vrBtn.textContent="🥽 ENTER VR";vrBtn.style.cssText='position:fixed;right:14px;bottom:14px;width:auto;z-index:5;display:none;border-color:#b0203a';vrBtn.onclick=enterVR;document.body.append(vrBtn);
 navigator.xr&&navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(ok)vrBtn.style.display='block'}).catch(()=>{});
+/* ---------- flat-window controls ---------- */
+const padBox=document.createElement('div');padBox.style.cssText='position:fixed;left:12px;bottom:12px;z-index:2;display:none;grid-template-columns:repeat(3,62px);gap:6px';
+[['⟲','ArrowLeft'],['▲','KeyW'],['⟳','ArrowRight'],['◀','KeyA'],['▼','KeyS'],['▶','KeyD']].forEach(([label,code])=>{const b=document.createElement('button');b.textContent=label;
+ b.style.cssText='margin:0;height:62px;text-align:center;font-size:22px;background:#1a1018cc;touch-action:none';
+ b.onpointerdown=e=>{e.preventDefault();K[code]=1};b.onpointerup=b.onpointerleave=b.onpointercancel=()=>K[code]=0;b.oncontextmenu=e=>e.preventDefault();padBox.append(b)});
+document.body.append(padBox);
+const flatHeld={};
+function flatPads(){
+ let list=[];try{list=[...(navigator.getGamepads?navigator.getGamepads():[])].filter(Boolean)}catch(e){}
+ if(!list.length)return;
+ const dz=v=>Math.abs(v||0)>.2?v:0;vr.x=vr.y=0;let turn=0;
+ for(const g of list){vr.x+=dz(g.axes[0]);vr.y+=dz(g.axes[1]);turn+=dz(g.axes[2]);
+  const down=!!(g.buttons[0]?.pressed||g.buttons[7]?.pressed);if(down&&!flatHeld[g.index]&&(state=='play'||state=='cine'))use();flatHeld[g.index]=down}
+ if(P&&state=='play')P.a+=turn*.045;
+}
+function showPads(){
+ const flat=!gl.xr.isPresenting,play=state=='play';
+ padBox.style.display=flat&&play&&TOUCH?'grid':'none';
+ $('act').style.display=flat&&play&&TOUCH?'block':'none';
+}
+if(QUEST){const n=document.createElement('div');n.style.cssText='position:fixed;left:0;right:0;top:0;z-index:4;text-align:center;background:#5a1828;padding:4px 10px;font-size:13px';n.textContent='For thumbstick controls, press ENTER VR (bottom right).';document.body.append(n);
+ setTimeout(()=>{if(vrBtn.style.display=='none')n.textContent='VR is unavailable on this page. Open your github.io link in the Quest browser. Use the on-screen buttons here.';},3000);
+ vrBtn.addEventListener('click',()=>n.remove());}
 let last=0,acc=0;
 function loop(n,frame){
- head=null;if(frame&&gl.xr.isPresenting){const p=frame.getViewerPose(gl.xr.getReferenceSpace());if(p)head=p.transform;pollPads()}
+ head=null;if(frame&&gl.xr.isPresenting){const p=frame.getViewerPose(gl.xr.getReferenceSpace());if(p)head=p.transform;pollPads()}else flatPads();
+ showPads();
  acc+=Math.max(0,Math.min(n-last,100));last=n;while(acc>=16.66){update();acc-=16.66}render();
 }
 menu();gl.setAnimationLoop(loop);
